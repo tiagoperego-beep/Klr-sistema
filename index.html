@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Keller Engenharia</title>
+
+<style>
+:root {
+    --bg:#0d0f14; --card:#141720; --border:#252a38;
+    --accent:#e8a020; --text:#fff; --text2:#aaa;
+}
+
+body {margin:0;font-family:Arial;background:var(--bg);color:var(--text)}
+.header {padding:15px;background:var(--card);text-align:center;font-weight:bold}
+.container {padding:15px}
+.card {background:var(--card);padding:15px;margin-bottom:15px;border-radius:10px}
+input,select {width:100%;padding:8px;margin:5px 0;background:#222;border:1px solid #333;color:#fff}
+button {padding:10px;border:none;background:var(--accent);cursor:pointer;font-weight:bold}
+table {width:100%;margin-top:10px}
+td,th {padding:8px;text-align:left}
+</style>
+</head>
+
+<body>
+
+<div class="header">KELLER ENGENHARIA</div>
+
+<div class="container">
+
+<div class="card">
+<h3>Obras</h3>
+<input id="obraNome" placeholder="Nome da obra">
+<input id="obraDono" placeholder="Responsável">
+<button onclick="addObra()">Adicionar</button>
+<div id="listaObras"></div>
+</div>
+
+<div class="card">
+<h3>Funcionários</h3>
+<input id="funcNome" placeholder="Nome">
+<input id="funcCargo" placeholder="Cargo">
+<select id="funcObra"></select>
+<button onclick="addFunc()">Adicionar</button>
+
+<table>
+<thead><tr><th>Nome</th><th>Cargo</th><th>Obra</th><th></th></tr></thead>
+<tbody id="listaFunc"></tbody>
+</table>
+</div>
+
+<div class="card">
+<h3>RDO</h3>
+<select id="rdoObra" onchange="renderRDO()"></select>
+
+<table>
+<thead>
+<tr><th>Nome</th><th>Entrada</th><th>Saída</th><th>Extra</th><th>Status</th></tr>
+</thead>
+<tbody id="rdoTabela"></tbody>
+</table>
+
+<button onclick="exportar()">Exportar Excel</button>
+</div>
+
+</div>
+
+<script>
+let DB = JSON.parse(localStorage.getItem("db")) || {
+    obras:[],
+    funcionarios:[],
+    rdo:{}
+};
+
+function salvar(){
+    localStorage.setItem("db", JSON.stringify(DB));
+    render();
+}
+
+// ================= OBRAS =================
+function addObra(){
+    let nome = obraNome.value;
+    let dono = obraDono.value;
+    if(!nome || !dono) return alert("Preencha tudo");
+
+    DB.obras.push({nome,dono});
+    obraNome.value="";
+    obraDono.value="";
+    salvar();
+}
+
+function removerObra(i){
+    DB.obras.splice(i,1);
+    salvar();
+}
+
+// ================= FUNC =================
+function addFunc(){
+    let nome = funcNome.value;
+    let cargo = funcCargo.value;
+    let obra = funcObra.value;
+
+    if(!nome||!cargo||!obra) return alert("Preencha tudo");
+
+    DB.funcionarios.push({nome,cargo,obra});
+    funcNome.value="";
+    funcCargo.value="";
+    salvar();
+}
+
+function removerFunc(i){
+    DB.funcionarios.splice(i,1);
+    salvar();
+}
+
+// ================= RDO =================
+function atualizarRDO(nome,campo,valor){
+    let obra = rdoObra.value;
+
+    if(!DB.rdo[obra]) DB.rdo[obra]={};
+    if(!DB.rdo[obra][nome]){
+        DB.rdo[obra][nome]={entrada:"07:00",saida:"17:00",extra:0,status:"Presente"};
+    }
+
+    DB.rdo[obra][nome][campo]=valor;
+    salvar();
+}
+
+// ================= RENDER =================
+function render(){
+
+    // obras
+    listaObras.innerHTML = DB.obras.map((o,i)=>
+        `<div>${o.nome} - ${o.dono}
+        <button onclick="removerObra(${i})">X</button></div>`
+    ).join("");
+
+    // select
+    let opts = DB.obras.map(o=>`<option>${o.nome}</option>`).join("");
+    funcObra.innerHTML = opts;
+    rdoObra.innerHTML = opts;
+
+    // funcionarios
+    listaFunc.innerHTML = DB.funcionarios.map((f,i)=>`
+        <tr>
+        <td>${f.nome}</td>
+        <td>${f.cargo}</td>
+        <td>${f.obra}</td>
+        <td><button onclick="removerFunc(${i})">X</button></td>
+        </tr>
+    `).join("");
+
+    renderRDO();
+}
+
+function renderRDO(){
+    let obra = rdoObra.value;
+    let equipe = DB.funcionarios.filter(f=>f.obra===obra);
+
+    if(!DB.rdo[obra]) DB.rdo[obra]={};
+
+    rdoTabela.innerHTML = equipe.map(f=>{
+        let r = DB.rdo[obra][f.nome] || {entrada:"07:00",saida:"17:00",extra:0,status:"Presente"};
+
+        return `
+        <tr>
+        <td>${f.nome}</td>
+        <td><input type="time" value="${r.entrada}" onchange="atualizarRDO('${f.nome}','entrada',this.value)"></td>
+        <td><input type="time" value="${r.saida}" onchange="atualizarRDO('${f.nome}','saida',this.value)"></td>
+        <td><input type="number" value="${r.extra}" onchange="atualizarRDO('${f.nome}','extra',this.value)"></td>
+        <td>
+            <select onchange="atualizarRDO('${f.nome}','status',this.value)">
+                <option ${r.status=="Presente"?"selected":""}>Presente</option>
+                <option ${r.status=="Falta"?"selected":""}>Falta</option>
+            </select>
+        </td>
+        </tr>`;
+    }).join("");
+}
+
+// ================= EXPORT =================
+function exportar(){
+    let obra = rdoObra.value;
+    let csv="Nome;Entrada;Saida;Extra;Status\n";
+
+    Object.entries(DB.rdo[obra]||{}).forEach(([n,r])=>{
+        csv+=`${n};${r.entrada};${r.saida};${r.extra};${r.status}\n`;
+    });
+
+    let blob = new Blob(["\uFEFF"+csv]);
+    let link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download="rdo.csv";
+    link.click();
+}
+
+// INIT
+render();
+</script>
+
+</body>
+</html>
